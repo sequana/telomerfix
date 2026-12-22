@@ -46,6 +46,9 @@ def test_full_run(tmp_path):
     subprocess.check_call(["bash", "telomerfix.sh"], cwd=tmp_path)
 
     assert (tmp_path / "summary.html").exists()
+    assert not list(tmp_path.glob("*.fastq.gz"))
+    assert not list(tmp_path.glob("*.bam"))
+    assert not list(tmp_path.glob("sequana_coverage*/*/subplots"))
     # the two 600 bp extensions are removed, the other contig is untouched
     lengths = {
         line.split("\t")[0]: int(line.split("\t")[1])
