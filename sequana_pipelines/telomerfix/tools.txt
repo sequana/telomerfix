@@ -1,0 +1,6 @@
+sequana
+minimap2
+samtools
+bedtools
+sequana_coverage
+dot

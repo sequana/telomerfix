@@ -1,0 +1,265 @@
+#
+#  This file is part of Sequana software
+#
+#  Copyright (c) 2016-2026 - Sequana Dev Team (https://sequana.readthedocs.io)
+#
+#  Distributed under the terms of the 3-clause BSD license.
+#  The full license is in the LICENSE file, distributed with this software.
+#
+#  Website:       https://github.com/sequana/sequana
+#  Documentation: http://sequana.readthedocs.io
+#  Contributors:  https://github.com/sequana/sequana/graphs/contributors
+##############################################################################
+"""telomerfix pipeline: trim unsupported telomeric extensions from an assembly
+
+Long-read assemblers may extend telomeres with purely telomeric reads that have
+no positional anchor. This pipeline maps the non-telomeric reads back onto the
+assembly and trims the chromosome ends that none of them support.
+"""
+import os
+
+from sequana_pipetools.snaketools import PipelineManagerDirectory, FileFactory
+
+shell.executable("bash")
+configfile: "config.yaml"
+MAIN_SNAKEFILE = workflow.snakefile
+
+manager = PipelineManagerDirectory("telomerfix", config, schema="schema.yaml")
+
+localrules: telomerfix, telo_windows, truncation, summary, rulegraph, dot2svg, html_report
+
+ASSEMBLY = config["assembly"]
+if not ASSEMBLY or not os.path.exists(ASSEMBLY):
+    raise ValueError(f"'assembly' must be an existing FASTA file. Got: '{ASSEMBLY}'")
+
+ff = FileFactory(os.path.join(config["input_directory"], config["input_pattern"]))
+if len(ff.realpaths) != 1:
+    raise ValueError(
+        f"Exactly one FastQ file of raw reads is expected; {len(ff.realpaths)} found. Check input_pattern in config.yaml"
+    )
+RAW_READS = ff.realpaths[0]
+
+COVERAGE = config["sequana_coverage"]["do"]
+THREADS = config["minimap2"]["threads"]
+CSV = "sequana.telomark.telomark.csv"
+
+
+rule telomerfix:
+    input:
+        "trimmed_assembly.fa",
+        "trimming_summary.tsv",
+        "telomark_trimmed/" + CSV,
+        expand("sequana_coverage{sample}/.done", sample=["", "_trimmed"] if COVERAGE else []),
+        ".sequana/rulegraph.svg",
+        "summary.html",
+
+
+rule filter_reads:
+    input:
+        RAW_READS,
+    output:
+        telo="telomeric.fastq.gz",
+        non_telo=temp("non_telomeric.fastq.gz"),
+    params:
+        pattern=config["telomere_filter"]["pattern"],
+        threshold=config["telomere_filter"]["threshold"],
+    run:
+        from sequana.telomere import TelomerFilter
+
+        TelomerFilter(input[0], pattern=params.pattern, threshold=params.threshold).save_reads(
+            telomeric_output=output.telo, non_telomeric_output=output.non_telo
+        )
+
+
+rule telomark:
+    input:
+        ASSEMBLY,
+    output:
+        "telomark/" + CSV,
+    params:
+        fasta=lambda wc, input: os.path.abspath(input[0]),
+    shell:
+        "cd telomark && sequana telomark {params.fasta:q} > telomark.log 2>&1"
+
+
+rule telo_windows:
+    input:
+        "telomark/" + CSV,
+    output:
+        "telo_windows.bed",
+    run:
+        from sequana_pipelines.telomerfix.utils import telomere_windows
+
+        telomere_windows(input[0], output[0])
+
+
+rule map_reads:
+    input:
+        assembly=ASSEMBLY,
+        reads="non_telomeric.fastq.gz",
+    output:
+        bam=temp("nontelo.sorted.bam"),
+        bai=temp("nontelo.sorted.bam.bai"),
+    log:
+        "logs/map_reads/minimap2.log",
+    threads: THREADS
+    params:
+        options=config["minimap2"]["options"],
+    container:
+        config["apptainers"]["sequana_tools"]
+    shell:
+        "(minimap2 -t {threads} {params.options} -a {input.assembly:q} {input.reads} "
+        "| samtools sort -@ {threads} -m 512M -o {output.bam} && samtools index {output.bam}) 2> {log}"
+
+
+use rule map_reads as map_trimmed_reads with:
+    input:
+        assembly="trimmed_assembly.fa",
+        reads="non_telomeric.fastq.gz",
+    output:
+        bam=temp("nontelo_trimmed.sorted.bam"),
+        bai=temp("nontelo_trimmed.sorted.bam.bai"),
+    log:
+        "logs/map_trimmed_reads/minimap2.log",
+
+
+rule depth:
+    input:
+        bam="nontelo.sorted.bam",
+        bai="nontelo.sorted.bam.bai",
+        bed="telo_windows.bed",
+    output:
+        "nontelo.telo.depth.bed",
+    container:
+        config["apptainers"]["sequana_tools"]
+    shell:
+        "samtools depth -G SUPPLEMENTARY -b {input.bed} {input.bam} > {output}"
+
+
+rule truncation:
+    input:
+        coverage="nontelo.telo.depth.bed",
+        telomark="telomark/" + CSV,
+    output:
+        bed="keep.bed",
+        report="truncation_report.tsv",
+    params:
+        min_cov=config["truncation"]["min_cov"],
+        window=config["truncation"]["window"],
+    log:
+        "logs/truncation/truncation.log",
+    run:
+        import contextlib
+
+        from sequana_pipelines.telomerfix import find_telo_truncation as ftt
+
+        with open(log[0], "w") as fout, contextlib.redirect_stdout(fout):
+            telo, passthru = ftt.parse_telomark(input.telomark)
+            results = ftt.find_truncation_points(telo, input.coverage, min_cov=params.min_cov, window=params.window)
+            ftt.write_outputs(results, passthru, output.bed, output.report)
+
+
+rule summary:
+    input:
+        "truncation_report.tsv",
+    output:
+        "trimming_summary.tsv",
+    run:
+        from sequana_pipelines.telomerfix.utils import trimming_summary
+
+        trimming_summary(input[0], output[0])
+
+
+rule trim:
+    input:
+        assembly=ASSEMBLY,
+        bed="keep.bed",
+    output:
+        fa="trimmed_assembly.fa",
+        fai="trimmed_assembly.fa.fai",
+    container:
+        config["apptainers"]["sequana_tools"]
+    shell:
+        """
+        awk '{{print $1"\\t"$2"\\t"$3"\\t"$1}}' {input.bed} \
+            | bedtools getfasta -fi {input.assembly:q} -bed - -name -fo {output.fa}
+        sed -i 's/::.*$//' {output.fa}
+        samtools faidx {output.fa}
+        """
+
+
+rule telomark_trimmed:
+    input:
+        "trimmed_assembly.fa",
+    output:
+        "telomark_trimmed/" + CSV,
+    shell:
+        "cd telomark_trimmed && sequana telomark ../{input} > telomark.log 2>&1"
+
+
+rule coverage:
+    input:
+        bam="nontelo{sample}.sorted.bam",
+        bai="nontelo{sample}.sorted.bam.bai",
+    output:
+        touch("sequana_coverage{sample}/.done"),
+    wildcard_constraints:
+        sample="(_trimmed)?",
+    params:
+        outdir=lambda wc: "sequana_coverage" + wc.sample,
+        bed=lambda wc: f"nontelo{wc.sample}.sorted.bed",
+    log:
+        "logs/coverage/coverage{sample}.log",
+    container:
+        config["apptainers"]["sequana_coverage"]
+    shell:
+        "sequana_coverage --input-file {input.bam} --output-directory {params.outdir} > {log} 2>&1 && rm -f {params.bed}"
+
+
+rule rulegraph:
+    input:
+        MAIN_SNAKEFILE,
+    output:
+        "rulegraph/rulegraph.dot",
+    params:
+        mapper={},
+        configname="config.yaml",
+        required_local_files=["schema.yaml"],
+    run:
+        manager.get_run("rulegraph/run", "v1")(input, output, params)
+
+
+rule dot2svg:
+    input:
+        "rulegraph/rulegraph.dot",
+    output:
+        ".sequana/rulegraph.svg",
+    container:
+        config["apptainers"]["graphviz"]
+    shell:
+        manager.get_shell("graphviz/dot2svg", "v1")
+
+
+rule html_report:
+    input:
+        "trimming_summary.tsv",
+        "truncation_report.tsv",
+        "trimmed_assembly.fa",
+        "telomark_trimmed/" + CSV,
+        expand("sequana_coverage{sample}/.done", sample=["", "_trimmed"] if COVERAGE else []),
+        ".sequana/rulegraph.svg",
+    output:
+        "summary.html",
+    run:
+        from sequana_pipelines.telomerfix.utils import create_summary
+
+        create_summary(manager.getmetadata(), coverage=COVERAGE)
+
+
+onsuccess:
+    shell("chmod -R g+w .")
+    manager.teardown(extra_dirs_to_remove=["rulegraph"])
+
+
+onerror:
+    manager.onerror()

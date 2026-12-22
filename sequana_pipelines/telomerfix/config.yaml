@@ -1,0 +1,50 @@
+# ============================================================================
+# Config file for telomerfix
+# ==========================================[ Sections for the users ]========
+#
+# Trim the telomeric extensions of an assembly that are not supported by any
+# non-telomeric read.
+# ============================================================================
+
+# the raw ONT reads (before any telomeric read filtering): exactly one FastQ file
+input_directory: '.'
+input_pattern: '*.fastq.gz'
+
+# the draft assembly (FASTA)
+assembly: ''
+
+apptainers:
+    graphviz: https://zenodo.org/record/7928262/files/graphviz_7.0.5.img
+    sequana_coverage: https://zenodo.org/record/13946414/files/sequana_coverage_0.18.0.img
+    sequana_tools: https://zenodo.org/record/18257162/files/sequana_tools_26.1.14.img
+
+
+##############################################################################
+# Classification of the raw reads (sequana.telomere.TelomerFilter)
+#
+# - pattern: telomeric repeat unit; both strands and all rotations are searched
+# - threshold: reads with at least this fraction of repeats are telomeric
+telomere_filter:
+    pattern: AACCCT
+    threshold: 0.8
+
+
+##############################################################################
+# Mapping of the non-telomeric reads
+minimap2:
+    options: -x map-ont
+    threads: 2
+
+
+##############################################################################
+# Trim points. A chromosome end is trimmed up to the first window of *window*
+# bases whose mean depth (supplementary alignments excluded) reaches *min_cov*
+truncation:
+    min_cov: 1
+    window: 50
+
+
+##############################################################################
+# Visual sanity check of the coverage before and after trimming
+sequana_coverage:
+    do: true

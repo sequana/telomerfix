@@ -1,0 +1,11 @@
+name: sequana_telomerfix
+
+channels:
+- conda-forge
+- bioconda
+
+dependencies:
+- bedtools
+- graphviz
+- minimap2
+- samtools

@@ -1,0 +1,8 @@
+recursive-exclude * __pycache__
+recursive-exclude * *pyc
+recursive-include * *rules
+recursive-include * *.yaml
+include README.rst
+include LICENSE
+prune test
+prune doc
