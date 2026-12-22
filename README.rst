@@ -102,6 +102,10 @@ anchor. The pipeline removes those extensions:
 #. trim each chromosome end up to the first window of 50 bp with a mean depth of at least 1
 #. run ``sequana telomark`` again, and ``sequana_coverage`` before and after trimming
 
+The FastQ and BAM files are removed once used. To save space, the static zoom pages of the
+sequana_coverage reports are removed too (their links are dead; use the interactive viewer).
+The memory-hungry mapping and coverage steps do not run at the same time.
+
 
 Rules and configuration details
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

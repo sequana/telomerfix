@@ -58,7 +58,7 @@ rule filter_reads:
     input:
         RAW_READS,
     output:
-        telo="telomeric.fastq.gz",
+        telo=temp("telomeric.fastq.gz"),
         non_telo=temp("non_telomeric.fastq.gz"),
     params:
         pattern=config["telomere_filter"]["pattern"],
@@ -112,10 +112,13 @@ rule map_reads:
         "| samtools sort -@ {threads} -m 512M -o {output.bam} && samtools index {output.bam}) 2> {log}"
 
 
+# mapping and sequana_coverage both need several GB of memory. Waiting for the first
+# coverage report keeps those jobs from running side by side, whatever --cores is.
 use rule map_reads as map_trimmed_reads with:
     input:
         assembly="trimmed_assembly.fa",
         reads="non_telomeric.fastq.gz",
+        previous="sequana_coverage/.done" if COVERAGE else [],
     output:
         bam=temp("nontelo_trimmed.sorted.bam"),
         bai=temp("nontelo_trimmed.sorted.bam.bai"),
@@ -213,7 +216,9 @@ rule coverage:
     container:
         config["apptainers"]["sequana_coverage"]
     shell:
-        "sequana_coverage --input-file {input.bam} --output-directory {params.outdir} > {log} 2>&1 && rm -f {params.bed}"
+        # the static zoom pages make most of the report size; the interactive viewer covers them
+        "sequana_coverage --input-file {input.bam} --output-directory {params.outdir} > {log} 2>&1 "
+        "&& rm -rf {params.bed} {params.outdir}/*/subplots"
 
 
 rule rulegraph:
