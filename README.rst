@@ -84,6 +84,7 @@ This pipeline requires the following executable(s):
 - minimap2
 - samtools
 - bedtools
+- mosdepth (for coverage reports)
 - sequana and sequana_coverage
 - graphviz (dot)
 
