@@ -43,9 +43,16 @@ def test_version():
 def test_full_run(tmp_path):
     results = CliRunner().invoke(main, ARGS + ["--working-directory", str(tmp_path), "--force"])
     assert results.exit_code == 0, results.output
-    subprocess.check_call(["bash", "telomerfix.sh"], cwd=tmp_path)
+    result = subprocess.run(["bash", "telomerfix.sh"], cwd=tmp_path)
+    if result.returncode:
+        logs = "\n".join(
+            log.read_text() for log in sorted((tmp_path / "logs" / "coverage").glob("*.log"))
+        )
+        pytest.fail(f"Pipeline failed with exit code {result.returncode}.\n{logs}")
 
     assert (tmp_path / "summary.html").exists()
+    assert (tmp_path / "sequana_coverage" / "summary.json").exists()
+    assert (tmp_path / "sequana_coverage_trimmed" / "summary.json").exists()
     assert not list(tmp_path.glob("*.fastq.gz"))
     assert not list(tmp_path.glob("*.bam"))
     assert not list(tmp_path.glob("sequana_coverage*/*/subplots"))

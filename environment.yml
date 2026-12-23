@@ -8,4 +8,5 @@ dependencies:
 - bedtools
 - graphviz
 - minimap2
+- mosdepth
 - samtools
