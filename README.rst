@@ -9,9 +9,9 @@
 .. image:: https://github.com/sequana/telomerfix/actions/workflows/main.yml/badge.svg
    :target: https://github.com/sequana/telomerfix/actions/workflows/main.yml
 
-.. image:: https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg
+.. image:: https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg
     :target: https://pypi.python.org/pypi/sequana_telomerfix
-    :alt: Python 3.10 | 3.11 | 3.12
+    :alt: Python 3.11 | 3.12
 
 
 
@@ -27,7 +27,7 @@ This is the **telomerfix** pipeline from the `Sequana <https://sequana.readthedo
 Installation
 ~~~~~~~~~~~~
 
-sequana_telomerfix requires Python 3.10+. Install the package as follows::
+sequana_telomerfix requires Python 3.11+. Install the package as follows::
 
     pip install sequana_telomerfix --upgrade
 
@@ -101,6 +101,7 @@ anchor. The pipeline removes those extensions:
    supplementary alignments excluded
 #. trim each chromosome end up to the first window of 50 bp with a mean depth of at least 1
 #. run ``sequana telomark`` again, and ``sequana_coverage`` before and after trimming
+   (non-telomeric reads), plus one on the input assembly with all reads
 
 The FastQ and BAM files are removed once used. To save space, the static zoom pages of the
 sequana_coverage reports are removed too (their links are dead; use the interactive viewer).

@@ -4,3 +4,4 @@ samtools
 bedtools
 sequana_coverage
 dot
+mosdepth

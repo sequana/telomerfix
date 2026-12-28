@@ -43,13 +43,17 @@ COVERAGE = config["sequana_coverage"]["do"]
 THREADS = config["minimap2"]["threads"]
 CSV = "sequana.telomark.telomark.csv"
 
+# coverage reports: non-telomeric reads before and after trimming, and all reads before trimming
+COVERAGE_DONE = [f"sequana_coverage{x}/.done" for x in ("", "_trimmed", "_all")] if COVERAGE else []
+BAM = {"": "nontelo.sorted.bam", "_trimmed": "nontelo_trimmed.sorted.bam", "_all": "all.sorted.bam"}
+
 
 rule telomerfix:
     input:
         "trimmed_assembly.fa",
         "trimming_summary.tsv",
         "telomark_trimmed/" + CSV,
-        expand("sequana_coverage{sample}/.done", sample=["", "_trimmed"] if COVERAGE else []),
+        COVERAGE_DONE,
         ".sequana/rulegraph.svg",
         "summary.html",
 
@@ -124,6 +128,19 @@ use rule map_reads as map_trimmed_reads with:
         bai=temp("nontelo_trimmed.sorted.bam.bai"),
     log:
         "logs/map_trimmed_reads/minimap2.log",
+
+
+# the telomeric reads are included here, to show what the trimming removes
+use rule map_reads as map_all_reads with:
+    input:
+        assembly=ASSEMBLY,
+        reads=RAW_READS,
+        previous="sequana_coverage_trimmed/.done" if COVERAGE else [],
+    output:
+        bam=temp("all.sorted.bam"),
+        bai=temp("all.sorted.bam.bai"),
+    log:
+        "logs/map_all_reads/minimap2.log",
 
 
 rule depth:
@@ -202,15 +219,15 @@ rule telomark_trimmed:
 
 rule coverage:
     input:
-        bam="nontelo{sample}.sorted.bam",
-        bai="nontelo{sample}.sorted.bam.bai",
+        bam=lambda wc: BAM[wc.sample],
+        bai=lambda wc: BAM[wc.sample] + ".bai",
     output:
         touch("sequana_coverage{sample}/.done"),
     wildcard_constraints:
-        sample="(_trimmed)?",
+        sample="(_trimmed|_all)?",
     params:
         outdir=lambda wc: "sequana_coverage" + wc.sample,
-        bed=lambda wc: f"nontelo{wc.sample}.sorted.bed",
+        bed=lambda wc: BAM[wc.sample].replace(".bam", ".bed"),
     log:
         "logs/coverage/coverage{sample}.log",
     container:
@@ -251,14 +268,19 @@ rule html_report:
         "truncation_report.tsv",
         "trimmed_assembly.fa",
         "telomark_trimmed/" + CSV,
-        expand("sequana_coverage{sample}/.done", sample=["", "_trimmed"] if COVERAGE else []),
+        COVERAGE_DONE,
         ".sequana/rulegraph.svg",
     output:
         "summary.html",
     run:
         from sequana_pipelines.telomerfix.utils import create_summary
 
-        create_summary(manager.getmetadata(), coverage=COVERAGE)
+        create_summary(
+            manager.getmetadata(),
+            coverage=COVERAGE,
+            min_cov=config["truncation"]["min_cov"],
+            window=config["truncation"]["window"],
+        )
 
 
 onsuccess:

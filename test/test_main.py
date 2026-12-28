@@ -45,12 +45,14 @@ def test_full_run(tmp_path):
     assert results.exit_code == 0, results.output
     result = subprocess.run(["bash", "telomerfix.sh"], cwd=tmp_path)
     if result.returncode:
-        logs = "\n".join(
-            log.read_text() for log in sorted((tmp_path / "logs" / "coverage").glob("*.log"))
-        )
+        logs = "\n".join(log.read_text() for log in sorted((tmp_path / "logs" / "coverage").glob("*.log")))
         pytest.fail(f"Pipeline failed with exit code {result.returncode}.\n{logs}")
 
-    assert (tmp_path / "summary.html").exists()
+    report = (tmp_path / "summary.html").read_text()
+    assert "table_id_contigs" in report
+    assert "plotly-graph-div" in report
+    assert "sequana_coverage_all/sequana_coverage.html" in report
+    assert "telomark.log" not in report.split('id="workflow"')[0]
     assert (tmp_path / "sequana_coverage" / "summary.json").exists()
     assert (tmp_path / "sequana_coverage_trimmed" / "summary.json").exists()
     assert not list(tmp_path.glob("*.fastq.gz"))
