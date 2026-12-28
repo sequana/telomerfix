@@ -170,6 +170,7 @@ rule truncation:
         "logs/truncation/truncation.log",
     run:
         import contextlib
+        import sys
 
         from sequana_pipelines.telomerfix import find_telo_truncation as ftt
 
@@ -177,6 +178,14 @@ rule truncation:
             telo, passthru = ftt.parse_telomark(input.telomark)
             results = ftt.find_truncation_points(telo, input.coverage, min_cov=params.min_cov, window=params.window)
             ftt.write_outputs(results, passthru, output.bed, output.report)
+            for chrom, result in results.items():
+                for end in result["unsupported"]:
+                    message = (
+                        f"WARNING: contig {chrom}, {end} end: no window of the telomeric region reaches the "
+                        "required depth; left untrimmed, please check it"
+                    )
+                    print(message)
+                    print(message, file=sys.stderr)
 
 
 rule summary:

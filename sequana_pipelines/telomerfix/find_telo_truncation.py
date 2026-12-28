@@ -126,12 +126,15 @@ def find_truncation_points(telo, coverage_bed, min_cov=1, window=50):
 
     results = {}
     for chrom, info in chrom_data.items():
+        unsupported = []  # telomeric ends where no window reaches the threshold
+
         length = info["length"]
         lhs_end = info["lhs_end"]
         rhs_start = info["rhs_start"]
 
         # ── Left truncation: scan 5'→3', find first window with total >= threshold ──
         left_cut = 0  # default: keep from beginning
+        left_found = False
         if info["left_cov"]:
             left_positions = sorted(info["left_cov"])  # ascending
             left_set = info["left_cov"]
@@ -141,10 +144,12 @@ def find_truncation_points(telo, coverage_bed, min_cov=1, window=50):
                 win_total = sum(left_set.get(q, 0.0) for q in range(p, p + window))
                 if win_total >= win_threshold:
                     left_cut = p - 1  # 0-based start (keep from this position)
+                    left_found = True
                     break
 
         # ── Right truncation: scan 3'→5', find last window with total >= threshold ──
         right_cut = length  # default: keep to end
+        right_found = False
         if info["right_cov"]:
             right_positions = sorted(info["right_cov"], reverse=True)  # descending
             right_set = info["right_cov"]
@@ -153,7 +158,13 @@ def find_truncation_points(telo, coverage_bed, min_cov=1, window=50):
                 win_total = sum(right_set.get(q, 0.0) for q in range(p - window + 1, p + 1))
                 if win_total >= win_threshold:
                     right_cut = p  # 0-based exclusive end = 1-based last covered pos
+                    right_found = True
                     break
+
+        if lhs_end > 0 and not left_found:
+            unsupported.append("left")
+        if rhs_start < length and not right_found:
+            unsupported.append("right")
 
         results[chrom] = {
             "new_start": left_cut,
@@ -161,6 +172,7 @@ def find_truncation_points(telo, coverage_bed, min_cov=1, window=50):
             "orig_length": length,
             "left_trimmed": left_cut,
             "right_trimmed": length - right_cut,
+            "unsupported": unsupported,
         }
 
     return results

@@ -18,9 +18,9 @@
 This is the **telomerfix** pipeline from the `Sequana <https://sequana.readthedocs.io>`_ project
 
 :Overview: Trim the telomeric extensions of a long-read assembly that no non-telomeric read supports
-:Input: A draft assembly (FASTA) and the raw ONT reads (one FastQ file)
+:Input: A draft assembly (FASTA) and the raw ONT reads (exactly one FastQ file; merge several runs first)
 :Output: trimmed_assembly.fa, keep.bed, truncation_report.tsv, trimming_summary.tsv, summary.html
-:Status: draft
+:Status: production
 :Citation: Cokelaer et al, (2017), ‘Sequana’: a Set of Snakemake NGS pipelines, Journal of Open Source Software, 2(16), 352, JOSS DOI doi:10.21105/joss.00352
 
 
@@ -51,7 +51,7 @@ This creates a directory with the pipeline and configuration file. You can then 
 This launches a snakemake pipeline. If you are familiar with snakemake, you can
 retrieve the pipeline itself and its configuration files and then execute the pipeline yourself with specific parameters::
 
-    snakemake -s telomerfix.rules -c config.yaml --cores 4 --stats stats.txt
+    snakemake -s telomerfix.rules --cores 4
 
 Or use `sequanix <https://sequana.readthedocs.io/en/main/sequanix.html>`_ interface.
 
@@ -61,7 +61,8 @@ Usage with apptainer / singularity
 
 With Apptainer, initiate the working directory as follows (images are stored in the specified directory)::
 
-    sequana_telomerfix --apptainer-prefix ~/.sequana/apptainers
+    sequana_telomerfix --input-directory DATAPATH --input-pattern reads.fastq.gz --assembly assembly.fa \
+        --apptainer-prefix ~/.sequana/apptainers
 
 and then::
 
@@ -70,7 +71,7 @@ and then::
 
 if you decide to use snakemake manually, do not forget to add apptainer options::
 
-    snakemake -s telomerfix.rules -c config.yaml --cores 4 --stats stats.txt --software-deployment-method apptainer --apptainer-prefix ~/.sequana/apptainers --apptainer-args "-B /home:/home"
+    snakemake -s telomerfix.rules --cores 4 --software-deployment-method apptainer --apptainer-prefix ~/.sequana/apptainers --apptainer-args "-B /home:/home"
 
 By default, the home is already set for you. Additional binding path can be set using environment variables e.g.::
 
@@ -102,6 +103,16 @@ anchor. The pipeline removes those extensions:
 #. trim each chromosome end up to the first window of 50 bp with a mean depth of at least 1
 #. run ``sequana telomark`` again, and ``sequana_coverage`` before and after trimming
    (non-telomeric reads), plus one on the input assembly with all reads
+
+If no window of a telomeric end reaches the required depth, that end is left untrimmed and a warning is
+written in ``logs/truncation/truncation.log``; check it by eye.
+
+In ``trimmed_assembly.fa``, the contigs with telomeres come first (numbered ones in numerical order),
+followed by the others. All contigs are kept.
+
+The ``telomere_filter`` pattern only applies to the classification of the reads. The telomeres of the
+assembly are located by ``sequana telomark``, which searches for the AACCCT repeat. The pipeline is
+therefore meant for organisms with this repeat.
 
 The FastQ and BAM files are removed once used. To save space, the static zoom pages of the
 sequana_coverage reports are removed too (their links are dead; use the interactive viewer).

@@ -34,7 +34,7 @@ packages = [
 
 [tool.poetry.dependencies]
 python = ">=3.11,<4.0"
-sequana = ">=0.20.0"
+sequana = ">=0.21.0"
 sequana_pipetools = ">=1.0.0"
 sequana-wrappers = ">=24.0"
 

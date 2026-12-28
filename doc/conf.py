@@ -28,9 +28,9 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import pkg_resources
+from importlib.metadata import version as get_version
 
-version = pkg_resources.require(pkg_name)[0].version
+version = get_version(pkg_name)
 
 import matplotlib
 import matplotlib.sphinxext

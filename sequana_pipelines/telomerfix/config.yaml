@@ -23,6 +23,7 @@ apptainers:
 # Classification of the raw reads (sequana.telomere.TelomerFilter)
 #
 # - pattern: telomeric repeat unit; both strands and all rotations are searched
+#   (reads only: the assembly is scanned by sequana telomark for AACCCT)
 # - threshold: reads with at least this fraction of repeats are telomeric
 telomere_filter:
     pattern: AACCCT
