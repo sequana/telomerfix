@@ -90,6 +90,10 @@ This pipeline requires the following executable(s):
 - graphviz (dot)
 
 
+.. image:: https://raw.githubusercontent.com/sequana/telomerfix/main/sequana_pipelines/telomerfix/dag.png
+    :alt: rulegraph of the telomerfix pipeline (dashed arrows only set the execution order)
+
+
 Details
 ~~~~~~~~~
 
